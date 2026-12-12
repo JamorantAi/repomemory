@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repomemory"
+version = "0.1.0"
+description = "The coding agent that never compacts — whole repository + git history in one SubQ Savant long-context request, no chunking, no RAG, file:line evidence."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Jingming Huang" }]
+dependencies = []
+
+[project.scripts]
+repomemory = "repomemory.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
