@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "token_found": true,
+  "file_found": true,
+  "planted": {
+    "file": "tests/test_relations_hyperlink.py",
+    "line": 59
+  },
+  "answer": "FILE: tests/test_relations_hyperlink.py\nLINE: 59\nVALUE: 8NPpbZ1qfTwPzpTqwF6HtCmA",
+  "_meta": {
+    "model": "subq-savant-1.4",
+    "usage": {
+      "prompt_tokens": 1310031,
+      "completion_tokens": 1628,
+      "total_tokens": 1311659,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 1590
+      }
+    },
+    "single_request": true
+  }
+}
