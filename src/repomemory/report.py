@@ -1,0 +1,141 @@
+"""Render an audit JSON dict as a single self-contained HTML report.
+
+The report is the demo surface: one file, no external assets, readable in
+any browser and screenshot-friendly for the contest post.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+
+_CSS = """
+body{font-family:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;
+ margin:0;background:#0d1117;color:#e6edf3}
+main{max-width:960px;margin:0 auto;padding:40px 24px 64px}
+h1{font-size:28px;margin:0 0 4px} h2{font-size:19px;margin:34px 0 10px;
+ border-bottom:1px solid #30363d;padding-bottom:6px}
+.sub{color:#8b949e;margin:0 0 20px}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
+.stat{background:#161b22;border:1px solid #30363d;border-radius:10px;
+ padding:12px 16px;min-width:130px}
+.stat b{display:block;font-size:22px;color:#3fb950}
+.stat span{color:#8b949e;font-size:12px;text-transform:uppercase;
+ letter-spacing:.06em}
+.card{background:#161b22;border:1px solid #30363d;border-radius:10px;
+ padding:14px 18px;margin:10px 0}
+code{background:#21262d;border-radius:6px;padding:1px 6px;font-size:13px;
+ color:#79c0ff}
+.sev{font-weight:700;text-transform:uppercase;font-size:12px}
+.sev-critical{color:#f85149}.sev-high{color:#db6d28}
+.sev-medium{color:#d29922}.sev-low{color:#3fb950}
+ol li,ul li{margin:6px 0} .empty{color:#8b949e;font-style:italic}
+footer{color:#8b949e;font-size:13px;margin-top:44px}
+"""
+
+
+def _esc(value) -> str:
+    return html.escape(str(value if value is not None else ""))
+
+
+def _evidence(value) -> str:
+    return f"<code>{_esc(value)}</code>" if value else ""
+
+
+def _section(title: str, body: str) -> str:
+    return f"<h2>{_esc(title)}</h2>{body or '<p class=empty>None found.</p>'}"
+
+
+def render_report(audit: dict) -> str:
+    meta = audit.get("_meta", {})
+    packed = meta.get("packed", {})
+    usage = meta.get("usage", {}) or {}
+    prompt_tokens = usage.get("prompt_tokens") or packed.get("estimated_tokens")
+
+    stats = "".join(
+        f'<div class="stat"><b>{_esc(v)}</b><span>{_esc(k)}</span></div>'
+        for k, v in [
+            ("files in one request", packed.get("files_packed", "—")),
+            ("prompt tokens", f"{prompt_tokens:,}" if isinstance(prompt_tokens, int) else "—"),
+            ("requests made", 1),
+            ("chunking / RAG", "none"),
+        ]
+    )
+
+    entry_points = "".join(
+        f'<div class="card">{_evidence(e.get("path"))} '
+        f'{_esc(e.get("description"))}</div>'
+        for e in audit.get("entry_points", [])
+    )
+
+    def chain(items):
+        return "".join(
+            f'<div class="card">{_esc(i.get("step"))} '
+            f'{_evidence(i.get("evidence"))}'
+            + (f'<div>{_esc(i.get("notes"))}</div>' if i.get("notes") else "")
+            + "</div>"
+            for i in items
+        )
+
+    checkpoints = "".join(
+        f'<div class="card">{_evidence(c.get("location"))} guards '
+        f'{_esc(c.get("what_it_guards"))} '
+        f'<span class="sev sev-{_esc(c.get("bypass_risk", "low"))}">'
+        f'bypass risk: {_esc(c.get("bypass_risk", "low"))}</span></div>'
+        for c in audit.get("permission_checkpoints", [])
+    )
+
+    risks = "".join(
+        f'<div class="card"><span class="sev sev-{_esc(r.get("severity", "low"))}">'
+        f'{_esc(r.get("severity", "low"))}</span> <b>{_esc(r.get("title"))}</b> '
+        f'{_evidence(r.get("evidence"))}'
+        f'<div>{_esc(r.get("explanation"))}</div>'
+        f'<div><i>Fix:</i> {_esc(r.get("fix"))}</div></div>'
+        for r in audit.get("risks", [])
+    )
+
+    dead = "".join(
+        f'<div class="card">{_evidence(d.get("location"))} '
+        f'{_esc(d.get("reason"))}</div>'
+        for d in audit.get("dead_code_candidates", [])
+    )
+
+    fix_order = ""
+    if audit.get("fix_order"):
+        fix_order = "<ol>" + "".join(
+            f"<li>{_esc(step)}</li>" for step in audit["fix_order"]
+        ) + "</ol>"
+
+    mock_banner = (
+        '<p class="sub"><b>Mock output</b> — generated offline without a '
+        "Savant call, to demonstrate the report format.</p>"
+        if meta.get("mock") else ""
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RepoMemory audit report</title><style>{_CSS}</style></head>
+<body><main>
+<h1>RepoMemory audit</h1>
+<p class="sub">The agent that never compacts — whole repository, one
+SubQ Savant request, file:line evidence throughout.</p>
+{mock_banner}
+<div class="stats">{stats}</div>
+<p>{_esc(audit.get("overview"))}</p>
+{_section("Entry points", entry_points)}
+{_section("Auth chain", chain(audit.get("auth_chain", [])))}
+{_section("Data flow", chain(audit.get("data_flow", [])))}
+{_section("Permission checkpoints", checkpoints)}
+{_section("Risks", risks)}
+{_section("Dead-code candidates", dead)}
+{_section("Fix order", fix_order)}
+<footer>Model: {_esc(meta.get("model", "subq-savant-1.4"))} ·
+Single request, no chunking, no RAG · Generated by RepoMemory</footer>
+</main></body></html>
+"""
+
+
+def report_from_json_file(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        return render_report(json.load(fh))
